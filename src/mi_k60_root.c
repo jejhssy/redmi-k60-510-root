@@ -1,10 +1,11 @@
 // mi_k60_root: one-file root (+ optional KernelSU) for Redmi K60 (Qualcomm)
 // kernels:
 //   5.10.198-android12-9-00085-g226a9632f13d-ab11136126
+//   5.10.226-android12-9-00064-gea4a6f067d3f-ab12969919
 //   5.10.236-android12-9-00003-gfb24cf99ad97-ab14313284
 //
 // usage:
-//   mi_k60_root_nopw [ksu] [--force] [--v 198|236]
+//   mi_k60_root_nopw [ksu] [--force] [--v 198|226|236]
 //   mi_k60_root_nopw  # auto-detects the K60 kernel, plain root + SELinux permissive
 //   mi_k60_root_nopw ksu # root + KernelSU late-load
 #define _GNU_SOURCE
@@ -24,6 +25,7 @@
 #define D "/data/local/tmp"
 
 extern const unsigned char b198k_start[], b198k_end[];
+extern const unsigned char b226k_start[], b226k_end[];
 extern const unsigned char b236k_start[], b236k_end[];
 extern const unsigned char brsh_start[], brsh_end[];
 extern const unsigned char bsu_start[], bsu_end[];
@@ -50,7 +52,7 @@ static int write_file(const char *path, const unsigned char *data,
     return 0;
 }
 
-/* returns 1 = 198 profile, 2 = 236 profile, 0 = unknown */
+/* returns 1 = 198 profile, 2 = 226 profile, 3 = 236 profile, 0 = unknown */
 static int k60_target(void)
 {
     struct utsname u;
@@ -58,9 +60,12 @@ static int k60_target(void)
     if (strstr(u.release, "5.10.198") &&
         (strstr(u.release, "226a9632f13d") || strstr(u.release, "ab11136126")))
         return 1;
+    if (strstr(u.release, "5.10.226") &&
+        (strstr(u.release, "ea4a6f067d3f") || strstr(u.release, "ab12969919")))
+        return 2;
     if (strstr(u.release, "5.10.236") &&
         (strstr(u.release, "fb24cf99ad97") || strstr(u.release, "ab14313284")))
-        return 2;
+        return 3;
     return 0;
 }
 
@@ -72,8 +77,8 @@ static int su_works(void)
 
 static void usage(void)
 {
-    puts("usage: mi_k60_root_nopw [ksu] [--force] [--v 198|236]");
-    puts("  Redmi K60 (Qualcomm): 5.10.198 (226a9632f13d) or 5.10.236 (fb24cf99ad97)");
+    puts("usage: mi_k60_root_nopw [ksu] [--force] [--v 198|226|236]");
+    puts("  Redmi K60 (Qualcomm): 5.10.198 (226a9632f13d), 5.10.226 (ea4a6f067d3f) or 5.10.236 (fb24cf99ad97)");
     puts("  ksu: also install/late-load KernelSU (needs the KSU app once, SuCompat on)");
 }
 
@@ -105,12 +110,16 @@ int main(int argc, char **argv)
                 i++;
                 if (!strcmp(argv[i], "198") || !strcasecmp(argv[i], "198k"))
                     forced = 1;
-                else if (!strcmp(argv[i], "236") || !strcasecmp(argv[i], "236k"))
+                else if (!strcmp(argv[i], "226") || !strcasecmp(argv[i], "226k"))
                     forced = 2;
+                else if (!strcmp(argv[i], "236") || !strcasecmp(argv[i], "236k"))
+                    forced = 3;
                 else { usage(); return 2; }
             }
         } else if (!strcmp(a, "198") || !strcasecmp(a, "198k")) {
             forced = 1;
+        } else if (!strcmp(a, "226") || !strcasecmp(a, "226k")) {
+            forced = 2;
         } else {
             usage();
             return 2;
@@ -123,12 +132,13 @@ int main(int argc, char **argv)
     if (!tgt && force) {
         struct utsname u;
         if (uname(&u) == 0 && strstr(u.release, "5.10.198")) tgt = 1;
-        else tgt = 2;
+        else if (uname(&u) == 0 && strstr(u.release, "5.10.226")) tgt = 2;
+        else tgt = 3;
     }
     if (!tgt) {
         struct utsname u;
         uname(&u);
-        printf("[-] this tool is for Redmi K60 (Qualcomm) 5.10.198 / 5.10.236 only\n");
+        printf("[-] this tool is for Redmi K60 (Qualcomm) 5.10.198 / 226 / 236 only\n");
         printf("[-] current kernel: %s\n", u.release);
         puts("    (use --force to skip this check)");
         return 4;
@@ -137,6 +147,11 @@ int main(int argc, char **argv)
         exe = b198k_start;
         BLOB(b198k, &exe_len);
         printf("[*] K60 root: 5.10.198 (Qualcomm, 226a9632f13d)%s\n",
+               want_ksu ? " + KernelSU" : "");
+    } else if (tgt == 2) {
+        exe = b226k_start;
+        BLOB(b226k, &exe_len);
+        printf("[*] K60 root: 5.10.226 (Qualcomm, ea4a6f067d3f)%s\n",
                want_ksu ? " + KernelSU" : "");
     } else {
         exe = b236k_start;

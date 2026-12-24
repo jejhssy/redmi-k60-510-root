@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 构建 mi_k60_root_nopw
 # 需要 Android NDK，默认 /data/android-ndk-r29，可用 NDK=... 覆盖
-# 加 --exploit 会顺带从 src/exploit/ 和 src/exploit198/ 重新编译 exploit 并写回 src/blobs/
+# 加 --exploit 会顺带从 src/exploit/、src/exploit198/、src/exploit226/ 重新编译 exploit 并写回 src/blobs/
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 NDK="${NDK:-/data/android-ndk-r29}"
@@ -29,6 +29,13 @@ if [ "${1:-}" = "--exploit" ]; then
     cp root198k "$HERE/src/blobs/t198k.bin"
     rm -f root198k
     echo "[+] exploit -> src/blobs/t198k.bin"
+
+    cd "$HERE/src/exploit226"
+    "$CXX" -std=c++17 -O2 -fno-exceptions -fno-rtti -pthread $SRCS -o root226k
+    [ -x "$STRIP" ] && "$STRIP" root226k
+    cp root226k "$HERE/src/blobs/t226k.bin"
+    rm -f root226k
+    echo "[+] exploit -> src/blobs/t226k.bin"
 fi
 
 cd "$HERE/src"

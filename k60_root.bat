@@ -2,10 +2,11 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 chcp 936 >nul 2>nul
-title 红米 K60 root + SELinux 宽容（高通 5.10.198 / 5.10.236）
+title 红米 K60 root + SELinux 宽容（高通 5.10.198 / 5.10.226 / 5.10.236）
 
 rem 支持 Redmi K60（高通）：
 rem   5.10.198-android12-9-00085-g226a9632f13d-ab11136126  (V816.0.16.0)
+rem   5.10.226-android12-9-00064-gea4a6f067d3f-ab12969919  (OS2.0.220.0)
 rem   5.10.236-android12-9-00003-gfb24cf99ad97-ab14313284
 rem 用法：双击运行；也可命令行传参  k60_root.bat ksu
 

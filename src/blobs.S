@@ -8,6 +8,12 @@ b198k_start:
     .global b198k_end
 b198k_end:
 
+    .global b226k_start
+b226k_start:
+    .incbin "blobs/t226k.bin"
+    .global b226k_end
+b226k_end:
+
     .global b236k_start
 b236k_start:
     .incbin "blobs/t236k.bin"

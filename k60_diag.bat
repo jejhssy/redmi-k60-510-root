@@ -36,6 +36,7 @@ echo [*] 日志目录: %OUT%
 
 rem ---------- 1) 先抓一次本次开机以来的日志 ----------
 "%ADB%" -s %SERIAL% shell "ls -l /data/local/tmp/" > "%OUT%\ls_tmp_before.txt" 2>&1
+"%ADB%" -s %SERIAL% shell "cat /data/local/tmp/r226k.log" > "%OUT%\r226k_before.log" 2>&1
 "%ADB%" -s %SERIAL% shell "cat /data/local/tmp/r198k.log" > "%OUT%\r198k_before.log" 2>&1
 "%ADB%" -s %SERIAL% shell "cat /data/local/tmp/r236k2.log" > "%OUT%\r236k2_before.log" 2>&1
 "%ADB%" -s %SERIAL% shell "cat /data/local/tmp/rootd_dbg.log" > "%OUT%\rootd_before.log" 2>&1
@@ -67,7 +68,8 @@ rem ---------- 1) 先抓一次本次开机以来的日志 ----------
   "%ADB%" -s %SERIAL% shell cat /proc/sys/kernel/perf_event_paranoid
 ) > "%OUT%\device.txt" 2>&1
 
-echo [*] 上一次的 r198k.log 内容：
+echo [*] 上一次的 r226k.log 内容：
+type "%OUT%\r226k_before.log"
 type "%OUT%\r198k_before.log"
 
 rem ---------- 2) 边跑边抓 kernel logcat ----------
@@ -112,6 +114,7 @@ goto :waitboot
 :ready
 ping -n 3 127.0.0.1 >nul
 echo [*] 设备已回来，正在抓取日志...
+"%ADB%" -s %SERIAL% shell "cat /data/local/tmp/r226k.log" > "%OUT%\r226k_after.log" 2>&1
 "%ADB%" -s %SERIAL% shell "cat /data/local/tmp/r198k.log" > "%OUT%\r198k_after.log" 2>&1
 "%ADB%" -s %SERIAL% shell "cat /data/local/tmp/r236k2.log" > "%OUT%\r236k2_after.log" 2>&1
 "%ADB%" -s %SERIAL% shell "cat /data/local/tmp/rootd_dbg.log" > "%OUT%\rootd_after.log" 2>&1
@@ -122,6 +125,8 @@ echo [*] 设备已回来，正在抓取日志...
 "%ADB%" -s %SERIAL% shell "getprop ro.boot.bootreason; getprop sys.boot.reason" > "%OUT%\bootreason.txt" 2>&1
 "%ADB%" -s %SERIAL% shell "su -c id; su -c getenforce" > "%OUT%\su_check.txt" 2>&1
 echo.
+echo ===== 日志里的 r226k.log =====
+type "%OUT%\r226k_after.log"
 echo ===== 日志里的 r198k.log =====
 type "%OUT%\r198k_after.log"
 echo ===== tool_output =====
@@ -129,13 +134,13 @@ type "%OUT%\tool_output.txt"
 goto :done
 
 :noback
-echo [!] 120 秒内设备没回来，可能重启/掉线，等手机起来后再运行一次本脚本；之前 r198k 的日志存在手机里
+echo [!] 120 秒内设备没回来，可能重启/掉线，等手机起来后再运行一次本脚本；之前 r226k/r198k 的日志存在手机里
 goto :done
 
 :done
 echo.
 echo [+] 完成。请把整个文件夹发回/拷回：
 echo     %OUT%
-echo     重点文件：r198k_before.log、r198k_after.log、tool_output.txt、kernel_logcat.txt、pstore_after.txt、device.txt
+echo     重点文件：r226k_before.log、r226k_after.log、r198k_before.log、r198k_after.log、tool_output.txt、kernel_logcat.txt、pstore_after.txt、device.txt
 pause
 exit /b 0
