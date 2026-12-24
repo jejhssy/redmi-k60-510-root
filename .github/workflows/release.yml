@@ -1,0 +1,27 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build zip
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          rm -rf pkg && mkdir -p pkg
+          cp -r README.md LICENSE build.sh k60_root.bat k60_diag.bat ksud mi_k60_root_nopw src pkg/
+          (cd pkg && zip -qr "../redmi-k60-510-root-${TAG}.zip" .)
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          cat > notes.md <<'NOTES'
+          支持 5.10.198 内核。
+          NOTES
+          gh release create "$TAG" --title "Redmi K60 5.10 root $TAG" --notes-file notes.md \
+            mi_k60_root_nopw k60_root.bat k60_diag.bat ksud "redmi-k60-510-root-${TAG}.zip"

@@ -2,7 +2,7 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 chcp 936 >nul 2>nul
-title K60 抓日志（崩溃/重启诊断）
+title K60 抓日志（提权失败 / 重启时用）
 
 set "ADB="
 if exist "%~dp0adb.exe" set "ADB=adb.exe"
@@ -23,7 +23,7 @@ for /f "skip=1 tokens=1,2" %%a in ('"%ADB%" devices 2^>nul') do (
   if "%%b"=="device" if not defined SERIAL set "SERIAL=%%a"
 )
 if not defined SERIAL (
-  echo [-] 没有已授权的 ADB 设备，请先插好手机并允许 USB 调试
+  echo [-] 没有已授权的 ADB 设备，请先连好手机再运行
   "%ADB%" devices
   pause
   exit /b 1
@@ -34,11 +34,12 @@ if not exist "%OUT%" mkdir "%OUT%"
 echo [*] 设备: %SERIAL%
 echo [*] 日志目录: %OUT%
 
-rem ---------- 1) 先抓上一次崩溃留下的东西 ----------
+rem ---------- 1) 先抓一次本次开机以来的日志 ----------
 "%ADB%" -s %SERIAL% shell "ls -l /data/local/tmp/" > "%OUT%\ls_tmp_before.txt" 2>&1
-"%ADB%" -s %SERIAL% shell "cat /data/local/tmp/r236k.log" > "%OUT%\r236k_before.log" 2>&1
+"%ADB%" -s %SERIAL% shell "cat /data/local/tmp/r198k.log" > "%OUT%\r198k_before.log" 2>&1
 "%ADB%" -s %SERIAL% shell "cat /data/local/tmp/r236k2.log" > "%OUT%\r236k2_before.log" 2>&1
 "%ADB%" -s %SERIAL% shell "cat /data/local/tmp/rootd_dbg.log" > "%OUT%\rootd_before.log" 2>&1
+"%ADB%" -s %SERIAL% shell "cat /data/local/tmp/k60_root.log" > "%OUT%\k60_root_before.log" 2>&1
 "%ADB%" -s %SERIAL% shell "ls -l /sys/fs/pstore/" > "%OUT%\pstore_ls.txt" 2>&1
 "%ADB%" -s %SERIAL% shell "cat /sys/fs/pstore/console-ramoops* /sys/fs/pstore/pmsg-ramoops* /proc/last_kmsg" > "%OUT%\pstore_before.txt" 2>&1
 (
@@ -62,18 +63,20 @@ rem ---------- 1) 先抓上一次崩溃留下的东西 ----------
   "%ADB%" -s %SERIAL% shell getenforce
   echo --- cmdline ---
   "%ADB%" -s %SERIAL% shell cat /proc/cmdline
+  echo --- perf_paranoid ---
+  "%ADB%" -s %SERIAL% shell cat /proc/sys/kernel/perf_event_paranoid
 ) > "%OUT%\device.txt" 2>&1
 
-echo [*] 上一次的 r236k.log 内容：
-type "%OUT%\r236k_before.log"
+echo [*] 上一次的 r198k.log 内容：
+type "%OUT%\r198k_before.log"
 
-rem ---------- 2) 后台抓 kernel logcat ----------
+rem ---------- 2) 边跑边抓 kernel logcat ----------
 "%ADB%" -s %SERIAL% logcat -c >nul 2>nul
 start "" /b cmd /c ""%ADB%" -s %SERIAL% logcat -b kernel -v threadtime > "%OUT%\kernel_logcat.txt" 2>&1"
 start "" /b cmd /c ""%ADB%" -s %SERIAL% logcat -b main -b system -b crash -v threadtime > "%OUT%\android_logcat.txt" 2>&1"
 ping -n 2 127.0.0.1 >nul
 
-rem ---------- 3) 推并运行（手机可能会重启） ----------
+rem ---------- 3) 跑工具（手机可能会重启） ----------
 if not exist "%~dp0mi_k60_root_nopw" (
   echo [-] 同目录缺少 mi_k60_root_nopw
   pause
@@ -81,12 +84,12 @@ if not exist "%~dp0mi_k60_root_nopw" (
 )
 "%ADB%" -s %SERIAL% push "%~dp0mi_k60_root_nopw" /data/local/tmp/mi_k60_root_nopw > "%OUT%\push.txt" 2>&1
 "%ADB%" -s %SERIAL% shell chmod 755 /data/local/tmp/mi_k60_root_nopw
-echo [*] 运行 exploit（手机会重启，等它自己回来）...
+echo [*] 开始 exploit，手机可能会重启或自己重启...
 "%ADB%" -s %SERIAL% shell /data/local/tmp/mi_k60_root_nopw > "%OUT%\tool_output.txt" 2>&1
 echo [*] shell 已返回/断开
 
-rem ---------- 4) 等手机重启回来 ----------
-echo [*] 等待手机重启回来（最多 120 秒）...
+rem ---------- 4) 等手机回来 ----------
+echo [*] 等待手机重启或恢复（最多 120 秒）...
 set "WAIT=0"
 :waitdev
 set /a WAIT+=1
@@ -108,29 +111,31 @@ goto :waitboot
 
 :ready
 ping -n 3 127.0.0.1 >nul
-echo [*] 设备已回来，抓重启后的日志...
-"%ADB%" -s %SERIAL% shell "cat /data/local/tmp/r236k.log" > "%OUT%\r236k_after.log" 2>&1
+echo [*] 设备已回来，正在抓取日志...
+"%ADB%" -s %SERIAL% shell "cat /data/local/tmp/r198k.log" > "%OUT%\r198k_after.log" 2>&1
 "%ADB%" -s %SERIAL% shell "cat /data/local/tmp/r236k2.log" > "%OUT%\r236k2_after.log" 2>&1
 "%ADB%" -s %SERIAL% shell "cat /data/local/tmp/rootd_dbg.log" > "%OUT%\rootd_after.log" 2>&1
+"%ADB%" -s %SERIAL% shell "cat /data/local/tmp/k60_root.log" > "%OUT%\k60_root_after.log" 2>&1
 "%ADB%" -s %SERIAL% shell "ls -l /data/local/tmp/" > "%OUT%\ls_tmp_after.txt" 2>&1
 "%ADB%" -s %SERIAL% shell "dmesg" > "%OUT%\dmesg_after.txt" 2>&1
 "%ADB%" -s %SERIAL% shell "cat /sys/fs/pstore/console-ramoops* /sys/fs/pstore/pmsg-ramoops* /proc/last_kmsg" > "%OUT%\pstore_after.txt" 2>&1
 "%ADB%" -s %SERIAL% shell "getprop ro.boot.bootreason; getprop sys.boot.reason" > "%OUT%\bootreason.txt" 2>&1
+"%ADB%" -s %SERIAL% shell "su -c id; su -c getenforce" > "%OUT%\su_check.txt" 2>&1
 echo.
-echo ===== 重启后的 r236k.log =====
-type "%OUT%\r236k_after.log"
+echo ===== 日志里的 r198k.log =====
+type "%OUT%\r198k_after.log"
 echo ===== tool_output =====
 type "%OUT%\tool_output.txt"
 goto :done
 
 :noback
-echo [!] 120 秒内设备没回来（可能还在重启/掉线），等它开机后重新运行本脚本即可，之前的 r236k 日志还在手机里
+echo [!] 120 秒内设备没回来，可能重启/掉线，等手机起来后再运行一次本脚本；之前 r198k 的日志存在手机里
 goto :done
 
 :done
 echo.
-echo [+] 完成。请把整个文件夹发给我/告诉我路径：
+echo [+] 完成。请把整个文件夹发回/拷回：
 echo     %OUT%
-echo     （重点文件：r236k2_before.log、r236k2_after.log、tool_output.txt、kernel_logcat.txt、pstore_after.txt、device.txt）
+echo     重点文件：r198k_before.log、r198k_after.log、tool_output.txt、kernel_logcat.txt、pstore_after.txt、device.txt
 pause
 exit /b 0

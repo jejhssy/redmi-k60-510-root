@@ -1,9 +1,11 @@
 // mi_k60_root: one-file root (+ optional KernelSU) for Redmi K60 (Qualcomm)
-// kernel 5.10.236-android12-9-00003-gfb24cf99ad97-ab14313284 (separate profile)
+// kernels:
+//   5.10.198-android12-9-00085-g226a9632f13d-ab11136126
+//   5.10.236-android12-9-00003-gfb24cf99ad97-ab14313284
 //
 // usage:
-//   mi_k60_root_nopw [ksu] [--force]
-//   mi_k60_root_nopw  # auto-checks K60 5.10.236, plain root + SELinux permissive
+//   mi_k60_root_nopw [ksu] [--force] [--v 198|236]
+//   mi_k60_root_nopw  # auto-detects the K60 kernel, plain root + SELinux permissive
 //   mi_k60_root_nopw ksu # root + KernelSU late-load
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -21,6 +23,7 @@
 
 #define D "/data/local/tmp"
 
+extern const unsigned char b198k_start[], b198k_end[];
 extern const unsigned char b236k_start[], b236k_end[];
 extern const unsigned char brsh_start[], brsh_end[];
 extern const unsigned char bsu_start[], bsu_end[];
@@ -47,14 +50,17 @@ static int write_file(const char *path, const unsigned char *data,
     return 0;
 }
 
-static int is_k60_236(void)
+/* returns 1 = 198 profile, 2 = 236 profile, 0 = unknown */
+static int k60_target(void)
 {
     struct utsname u;
     if (uname(&u) != 0) return 0;
-    if (!strstr(u.release, "5.10.236")) return 0;
-    /* Redmi K60 (Qualcomm) 5.10.236-android12-9-00003-gfb24cf99ad97-ab14313284 */
-    if (strstr(u.release, "fb24cf99ad97") || strstr(u.release, "ab14313284"))
+    if (strstr(u.release, "5.10.198") &&
+        (strstr(u.release, "226a9632f13d") || strstr(u.release, "ab11136126")))
         return 1;
+    if (strstr(u.release, "5.10.236") &&
+        (strstr(u.release, "fb24cf99ad97") || strstr(u.release, "ab14313284")))
+        return 2;
     return 0;
 }
 
@@ -66,8 +72,8 @@ static int su_works(void)
 
 static void usage(void)
 {
-    puts("usage: mi_k60_root_nopw [ksu] [--force]");
-    puts("  Redmi K60 (Qualcomm) 5.10.236 only (build fb24cf99ad97 / ab14313284)");
+    puts("usage: mi_k60_root_nopw [ksu] [--force] [--v 198|236]");
+    puts("  Redmi K60 (Qualcomm): 5.10.198 (226a9632f13d) or 5.10.236 (fb24cf99ad97)");
     puts("  ksu: also install/late-load KernelSU (needs the KSU app once, SuCompat on)");
 }
 
@@ -75,7 +81,7 @@ int main(int argc, char **argv)
 {
     const unsigned char *exe = NULL;
     unsigned int exe_len = 0, len = 0;
-    int want_ksu = 0, force = 0, i, ok = 0;
+    int want_ksu = 0, force = 0, forced = 0, tgt = 0, i, ok = 0;
     pid_t pid;
 
     for (i = 1; i < argc; i++) {
@@ -90,11 +96,21 @@ int main(int argc, char **argv)
         } else if (!strcasecmp(a, "236k") || !strcasecmp(a, "k60") ||
                    !strcmp(a, "236") || !strcmp(a, "--v") || !strcmp(a, "-v") ||
                    !strcmp(a, "--target") || !strcmp(a, "-t")) {
-            if (!strcasecmp(a, "--v") || !strcmp(a, "-v") ||
-                !strcmp(a, "--target") || !strcmp(a, "-t")) {
+            if (!strcmp(a, "236") || !strcasecmp(a, "236k"))
+                forced = 2;
+            else if (!strcasecmp(a, "k60"))
+                forced = 1;
+            else {
                 if (i + 1 >= argc) { usage(); return 2; }
                 i++;
+                if (!strcmp(argv[i], "198") || !strcasecmp(argv[i], "198k"))
+                    forced = 1;
+                else if (!strcmp(argv[i], "236") || !strcasecmp(argv[i], "236k"))
+                    forced = 2;
+                else { usage(); return 2; }
             }
+        } else if (!strcmp(a, "198") || !strcasecmp(a, "198k")) {
+            forced = 1;
         } else {
             usage();
             return 2;
@@ -102,19 +118,32 @@ int main(int argc, char **argv)
     }
 
 
-    if (!force && !is_k60_236()) {
+    tgt = k60_target();
+    if (!tgt && forced) tgt = forced;
+    if (!tgt && force) {
+        struct utsname u;
+        if (uname(&u) == 0 && strstr(u.release, "5.10.198")) tgt = 1;
+        else tgt = 2;
+    }
+    if (!tgt) {
         struct utsname u;
         uname(&u);
-        printf("[-] this tool is for Redmi K60 (Qualcomm) 5.10.236 only\n");
+        printf("[-] this tool is for Redmi K60 (Qualcomm) 5.10.198 / 5.10.236 only\n");
         printf("[-] current kernel: %s\n", u.release);
         puts("    (use --force to skip this check)");
         return 4;
     }
-
-    exe = b236k_start;
-    BLOB(b236k, &exe_len);
-
-    printf("[*] K60 root: 5.10.236 (Qualcomm)%s\n", want_ksu ? " + KernelSU" : "");
+    if (tgt == 1) {
+        exe = b198k_start;
+        BLOB(b198k, &exe_len);
+        printf("[*] K60 root: 5.10.198 (Qualcomm, 226a9632f13d)%s\n",
+               want_ksu ? " + KernelSU" : "");
+    } else {
+        exe = b236k_start;
+        BLOB(b236k, &exe_len);
+        printf("[*] K60 root: 5.10.236 (Qualcomm, fb24cf99ad97)%s\n",
+               want_ksu ? " + KernelSU" : "");
+    }
 
     if (write_file(D "/.k60_target", exe, exe_len, 0755) != 0 ||
         write_file(D "/rsh", brsh_start, (unsigned)(brsh_end - brsh_start), 0755) != 0 ||
@@ -137,7 +166,7 @@ int main(int argc, char **argv)
         }
         if (system("pm list packages 2>/dev/null | grep -q me.weishu.kernelsu") != 0) {
             puts("[*] installing KernelSU manager");
-            system("pm install -r " D "/.pearl_ksu.apk 2>&1 | tail -1");
+            system("pm install -r " D "/.k60_ksu.apk 2>&1 | tail -1");
         }
     }
 

@@ -2,10 +2,12 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 chcp 936 >nul 2>nul
-title 一键 root + SELinux 宽容（红米 K60 高通 5.10.236）
+title 红米 K60 root + SELinux 宽容（高通 5.10.198 / 5.10.236）
 
-rem 仅用于 Redmi K60（高通）5.10.236，内核 build fb24cf99ad97 / ab14313284
-rem 用法：双击即可；也可传参数，例如 k60_root.bat ksu
+rem 支持 Redmi K60（高通）：
+rem   5.10.198-android12-9-00085-g226a9632f13d-ab11136126  (V816.0.16.0)
+rem   5.10.236-android12-9-00003-gfb24cf99ad97-ab14313284
+rem 用法：双击运行；也可命令行传参  k60_root.bat ksu
 
 set "ADB="
 if exist "%~dp0adb.exe" set "ADB=adb.exe"
@@ -15,14 +17,14 @@ if not defined ADB (
 )
 if not defined ADB if exist "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" set "ADB=%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe"
 if not defined ADB (
-  echo [-] 没找到 adb：请安装 platform-tools 并加入 PATH，或把 adb.exe 放到本目录
+  echo [-] 没找到 adb，请安装 platform-tools 或把 adb.exe 放到本目录
   pause
   exit /b 1
 )
 
 set "TOOL=%~dp0mi_k60_root_nopw"
 if not exist "%TOOL%" (
-  echo [-] 同目录下缺少 mi_k60_root_nopw，请把整个压缩包解压后再运行
+  echo [-] 同目录下缺少 mi_k60_root_nopw
   pause
   exit /b 1
 )
@@ -33,9 +35,9 @@ for /f "skip=1 tokens=1,2" %%a in ('"%ADB%" devices 2^>nul') do (
   if "%%b"=="device" if not defined SERIAL set "SERIAL=%%a"
 )
 if not defined SERIAL (
-  echo [-] 没有找到已授权的 ADB 设备
+  echo [-] 没找到已授权 ADB 设备
   "%ADB%" devices
-  echo     请打开 USB 调试，手机上点“允许”，再重新运行
+  echo     请插 USB 并打开手机“开发者选项-USB调试”
   pause
   exit /b 1
 )
@@ -56,7 +58,7 @@ if errorlevel 1 (
 )
 "%ADB%" -s %SERIAL% shell chmod 755 /data/local/tmp/mi_k60_root_nopw
 
-echo [*] 开始提权并关闭 SELinux（约 10~30 秒，最多等 150 秒）...
+echo [*] 开始提权（关闭 SELinux，约 10~30 秒，最多 150 秒）...
 "%ADB%" -s %SERIAL% shell /data/local/tmp/mi_k60_root_nopw %*
 
 set "IDOUT="
@@ -69,19 +71,19 @@ echo [*] SELinux : %SEL%
 echo "%IDOUT%" | findstr /c:"uid=0" >nul
 if errorlevel 1 (
   echo.
-  echo [-] 提权失败：漏洞触发是一次性的，请重启手机后再运行本脚本重试
+  echo [-] 提权失败：漏洞利用是一次性的，重启手机再运行本脚本
   pause
   exit /b 2
 )
 if /i "%SEL%"=="Permissive" goto :ok
 if "%SEL%"=="0" goto :ok
-echo [!] 已拿到 root，但 SELinux 不是 Permissive（如果参数带了 ksu，late-load 会切回 Enforcing）
+echo [!] 已拿到 root，但 SELinux 不是 Permissive（传 ksu 做 late-load 会切回 Enforcing）
 pause
 exit /b 0
 
 :ok
 echo.
-echo [+] 成功：已 root，SELinux = 宽容模式（Permissive），重启后失效
+echo [+] 成功：拿到 root，SELinux = 宽容模式（Permissive），重启后失效
 echo     之后可用: adb shell su -c "命令"
 pause
 exit /b 0

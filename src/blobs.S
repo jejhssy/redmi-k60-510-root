@@ -2,6 +2,12 @@
     .balign 16
 
 
+    .global b198k_start
+b198k_start:
+    .incbin "blobs/t198k.bin"
+    .global b198k_end
+b198k_end:
+
     .global b236k_start
 b236k_start:
     .incbin "blobs/t236k.bin"
